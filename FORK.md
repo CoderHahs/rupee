@@ -47,6 +47,7 @@ Fork code lives in files upstream does not have. An upstream file is edited only
 | `app/models/plaid_account/liabilities/{credit,mortgage,student_loan}_processor.rb` | Write through `enrich_attributes`, which honours locks; the credit processor takes `purchase_apr` (finding 3, R9.2) | Yes |
 | `test/models/plaid_account/liabilities/credit_processor_test.rb` | Payload carries `apr_type`; new purchase APR and lock cases                  | No                 |
 | `test/models/family/auto_categorize_transactions_test.rb`  | Its new family turns the household AI switch on                              | No                 |
+| `test/application_system_test_case.rb` | Requires `test/support/fork/capybara_chrome_reset.rb`, which works around Capybara 3.40's session reset failing on Chrome 158 (`Storage.clearDataForOrigin` with origin `*`) | Yes |
 
 ### Files the fork adds
 

@@ -66,6 +66,7 @@ upstream_edits:
   - mobile/lib/screens/transaction_form_screen.dart
   - mobile/lib/services/biometric_service.dart
   - public/offline.html
+  - test/application_system_test_case.rb
   - test/controllers/admin/system_health_push_notifications_test.rb
   - test/controllers/mfa_controller_test.rb
   - test/controllers/password_resets_controller_test.rb
