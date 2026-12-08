@@ -72,11 +72,12 @@ Fork code lives in files upstream does not have. An upstream file is edited only
 | `.gitleaksignore`             | Reviewed false positives from upstream's history                                            |
 | `app/models/concerns/fork/family_ai_gate.rb`, `user_ai_gate.rb`, `app/controllers/concerns/fork/mcp_ai_gate.rb`, `imports_ai_gate.rb` | The household AI switch, prepended to `Family`, `User`, `McpController` and `ImportsController` in `fork.rb` (R13.3) |
 | `app/models/fork/plaid_item_budget.rb`, `plaid_item_ledger_entry.rb`, `concerns/fork/plaid_item_extension.rb` | The Item ledger and cap guard; `syncable` excludes revoked Items (design §4.2, R2.5) |
-| `app/controllers/concerns/fork/plaid_items_gate.rb`, `app/views/fork/plaid_item_budgets/` | Guards `PlaidItemsController#new`, never `edit` (R2.6) |
+| `app/controllers/concerns/fork/plaid_items_gate.rb`, `app/views/fork/plaid_item_budgets/` | Guards `PlaidItemsController#new` (cap, then a confirmation that lists update-mode fixes), never `edit` (R2.6); refuses duplicate logins in `create`; sends `FORK_PLAID_WEBHOOK_URL` as the webhook (§4.9) |
+| `app/models/fork/plaid_duplicate_check.rb` | Matches Link's metadata against connected Items by institution, account name and mask, before the token exchange |
 | `app/models/concerns/fork/plaid_webhook_extension.rb`, `revoked_account_gate.rb`, `app/models/fork/connection_health.rb`, `connection_events.rb`, `plaid_health_poll.rb`, `app/jobs/fork/plaid_health_poll_job.rb` | Connection health webhooks, statuses and the poller (design §4.3). Events are `ActiveSupport::Notifications` until task 17 |
 | `app/models/concerns/fork/connection_chooser_order.rb` | Brokerage connectors first in the account-add chooser (R2.7) |
 | `app/controllers/fork/connections_controller.rb`, `app/views/fork/connections/` | `/connections` and the next-action buttons used by the banners |
-| `deploy/`                     | The production stack: compose file, Caddy allowlist, env template, restic backups and the runbook (design §3.1, §7) |
+| `deploy/`                     | The production stack: compose file, Caddy allowlist, env template, restic backups and the runbook (design §3.1, §7). `home/` and `oracle/` are the free hosting guides, `aws/` the paid one |
 | `app/helpers/fork/source_helper.rb`, `app/views/fork/_source_notice.html.erb` | The source link for the running commit; `FORK_SOURCE_URL` overrides the repository |
 | `app/models/fork/liability_statement.rb`, `app/models/fork/liabilities/`, `app/models/concerns/fork/liability_processing.rb`, `recurring_occurrence_extension.rb`, `account_extension.rb`, `app/jobs/fork/liability_payment_match_job.rb`, `app/controllers/fork/liability_statements_controller.rb`, `app/views/fork/liability_statements/` | Liability statements, the Recorder, BillLinker and PaymentMatcher, and the `PlaidAccount::Processor` and `RecurringOccurrence` prepends (design §4.5) |
 | `test/fixtures/household_settings.yml` | Fixture households with AI on, as upstream's tests assume                          |
@@ -127,13 +128,15 @@ In production Rupee refuses to boot unless all of these are set. Upstream Sure o
 | `APP_DOMAIN`                                   | The only host allowed besides `FORK_PUBLIC_HOST`                                            |
 | `FORK_PUBLIC_HOST` (optional)                  | The tunnel's public host for the webhook routes                                             |
 
+Optional: `FORK_PLAID_WEBHOOK_URL` is the public webhook URL Plaid is given with each link (needed behind a private tailnet), `PLAID_ITEM_CAP` the plan's Item cap (default 10) and `PLAID_ITEMS_USED_ELSEWHERE` the Items created outside this instance (default 0).
+
 `/up` is exempt from host authorization so container health checks work. `assets:precompile` with `SECRET_KEY_BASE_DUMMY` skips the checks.
 
 Keep the three encryption keys and `SECRET_KEY_BASE` in a password manager as well as on the host. Losing the encryption keys makes every encrypted column unreadable, including in backups.
 
 **An instance that already ran without keys** has plaintext rows. Set the keys plus `ACTIVE_RECORD_ENCRYPTION_SUPPORT_UNENCRYPTED_DATA=true`, run `bin/rails security:backfill_encryption`, then remove that variable.
 
-The production stack and its runbook are in [`deploy/`](deploy/README.md): Caddy behind Tailscale with the public webhook allowlist, Postgres on a Unix socket only, and nightly restic backups with the retention and checks in design §7.4.
+The production stack and its runbook are in [`deploy/`](deploy/README.md), which runs for free on a computer at home or on Oracle Cloud Always Free, or on AWS: Caddy behind Tailscale with the public webhook allowlist, Postgres on a Unix socket only, and nightly restic backups with the retention and checks in design §7.4.
 
 ## Key rotation runbook
 

@@ -1,0 +1,143 @@
+# Rupee's production stack (design §3.1 option A, §7). The same file runs on a
+# home server, an Oracle Cloud Always Free VM or the AWS VM. See README.md.
+#
+#   docker compose --env-file rupee.env up -d
+#
+# Nothing binds to a public interface: Caddy listens on 127.0.0.1 only, and
+# Tailscale serve (tailnet) and Tailscale Funnel (Plaid's webhook) terminate
+# TLS in front of it. Postgres has no TCP listener; the app containers reach
+# it through its Unix socket on a shared volume.
+
+x-db-env: &db_env
+  POSTGRES_USER: rupee
+  POSTGRES_DB: rupee_production
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in rupee.env}
+
+x-rails-env: &rails_env
+  <<: *db_env
+  RAILS_ENV: production
+  SELF_HOSTED: "true"
+  RAILS_FORCE_SSL: "true"
+  RAILS_ASSUME_SSL: "true"
+  DB_HOST: /var/run/postgresql
+  REDIS_URL: redis://redis:6379/1
+  APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in rupee.env}
+  FORK_PUBLIC_HOST: ${FORK_PUBLIC_HOST:-}
+  FORK_PLAID_WEBHOOK_URL: ${FORK_PLAID_WEBHOOK_URL:-}
+  SECRET_KEY_BASE: ${SECRET_KEY_BASE:?set SECRET_KEY_BASE in rupee.env}
+  ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY:?}
+  ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:?}
+  ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT:?}
+  PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}
+  PLAID_SECRET: ${PLAID_SECRET:-}
+  PLAID_ENV: ${PLAID_ENV:-sandbox}
+  PLAID_ITEM_CAP: ${PLAID_ITEM_CAP:-10}
+  PLAID_ITEMS_USED_ELSEWHERE: ${PLAID_ITEMS_USED_ELSEWHERE:-0}
+  SMTP_ADDRESS: ${SMTP_ADDRESS:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_TLS_ENABLED: ${SMTP_TLS_ENABLED:-true}
+  EMAIL_SENDER: ${EMAIL_SENDER:-}
+  OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+x-app: &app
+  image: ${RUPEE_IMAGE:?set RUPEE_IMAGE in rupee.env}
+  restart: unless-stopped
+  environment:
+    <<: *rails_env
+  volumes:
+    - app-storage:/rails/storage
+    - pg-socket:/var/run/postgresql
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:8080:8080
+      - 127.0.0.1:8081:8081
+    environment:
+      RUPEE_PUBLIC_PATHS: ${RUPEE_PUBLIC_PATHS:-/webhooks/plaid}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - web
+
+  web:
+    <<: *app
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:3000/up || exit 1" ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+
+  worker:
+    <<: *app
+    command: bundle exec sidekiq
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # No TCP listener: only containers that mount pg-socket can connect.
+    command: [ "postgres", "-c", "listen_addresses=" ]
+    environment:
+      <<: *db_env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - pg-socket:/var/run/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -h /var/run/postgresql -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: [ "redis-server", "--appendonly", "yes" ]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Nightly encrypted backups with restic (backup.sh). The repository can be a
+  # bucket (AWS S3, Backblaze B2, Cloudflare R2, Oracle Object Storage) or a
+  # folder under RUPEE_BACKUP_DIR, such as a USB disk on a home server.
+  backup:
+    image: alpine:3.20
+    restart: unless-stopped
+    entrypoint: [ "/bin/sh", "/opt/rupee/backup-cron.sh" ]
+    environment:
+      <<: *db_env
+      PGHOST: /var/run/postgresql
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?set RESTIC_REPOSITORY in rupee.env}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in rupee.env}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+    volumes:
+      - ./backup.sh:/opt/rupee/backup.sh:ro
+      - ./backup-cron.sh:/opt/rupee/backup-cron.sh:ro
+      - app-storage:/storage:ro
+      - pg-socket:/var/run/postgresql
+      - ${RUPEE_BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  app-storage:
+  postgres-data:
+  pg-socket:
+  redis-data:
