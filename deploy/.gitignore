@@ -1,1 +1,5 @@
 rupee.env
+backups/
+# The repository root ignores compose.yml (upstream keeps local compose files
+# out of git); this one is the production stack.
+!compose.yml

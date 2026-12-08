@@ -4,8 +4,9 @@ class Fork::ConnectionsController < ApplicationController
   before_action :set_plaid_item, only: :keep
 
   def index
-    @budget = { used: Fork::PlaidItemBudget.used, cap: Fork::PlaidItemBudget.cap }
+    @budget = { used: Fork::PlaidItemBudget.used, cap: Fork::PlaidItemBudget.cap, low: Fork::PlaidItemBudget.low? }
     @rows = connection_rows
+    @duplicate = Current.family.plaid_items.find_by(id: params[:duplicate]) if params[:duplicate].present?
   end
 
   # Keep a revoked Item's accounts and history; it stays out of `syncable`.

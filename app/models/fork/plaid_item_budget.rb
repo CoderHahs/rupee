@@ -8,6 +8,8 @@
 # mode creates no Item and is never guarded.
 module Fork::PlaidItemBudget
   DEFAULT_CAP = 10
+  # The connections page warns once this few Items are left.
+  LOW_REMAINING = 2
 
   module_function
 
@@ -25,6 +27,10 @@ module Fork::PlaidItemBudget
 
   def remaining
     [ cap - used, 0 ].max
+  end
+
+  def low?
+    remaining <= LOW_REMAINING
   end
 
   def at_cap?
