@@ -3,7 +3,11 @@
 <div class="mx-auto w-full max-w-4xl space-y-4">
   <h1 class="text-xl font-medium text-primary"><%= t(".title") %></h1>
 
-  <%= render DS::Alert.new(variant: (@budget[:used] >= @budget[:cap] ? :warning : :info), message: t(".budget", used: @budget[:used], cap: @budget[:cap])) %>
+  <% if @duplicate %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".duplicate", name: @duplicate.name)) %>
+  <% end %>
+
+  <%= render DS::Alert.new(variant: (@budget[:low] ? :warning : :info), message: t(".budget", used: @budget[:used], cap: @budget[:cap])) %>
 
   <% if @rows.empty? %>
     <p class="text-sm text-secondary"><%= t(".empty") %></p>

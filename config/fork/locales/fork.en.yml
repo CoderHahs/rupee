@@ -69,6 +69,9 @@ en:
         title: Connections
         budget: "%{used} of %{cap} Plaid Items used"
         empty: No connections yet.
+        duplicate: >-
+          %{name} is already connected, so Rupee did not add it again. If it
+          stopped syncing, choose Reconnect below.
         last_success: Last successful sync %{time} ago
         never_synced: Not synced yet
         consent_ends: Consent ends %{date}
@@ -83,6 +86,21 @@ en:
         explanation: Plaid caps the Items this household can create, and a deleted Item still uses its slot, so no new Plaid connection can be started.
         brokerage: Brokerage accounts can still be connected through SnapTrade or Questrade.
         connections: See all connections
+      confirm:
+        title: Connect a new bank?
+        remaining:
+          one: "%{count} of %{cap} Plaid Items is left."
+          other: "%{count} of %{cap} Plaid Items are left."
+        permanent: >-
+          Connecting a bank login uses one for good. Removing the connection
+          later does not give it back, and connecting the same login twice
+          uses two.
+        connected_intro: >-
+          If one of these banks stopped syncing, fix it instead. Fixing a
+          connection uses no Item.
+        fix: Fix
+        cancel: Cancel
+        continue: Connect a new bank
     price_label:
       none: No price yet
       last_price: "Last price %{date}"

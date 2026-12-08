@@ -93,6 +93,14 @@ class Fork::PlaidItemBudgetTest < ActiveSupport::TestCase
     assert_equal 0, Fork::PlaidItemBudget.backfill!
   end
 
+  test "low once two or fewer Items are left" do
+    fill_ledger(7)
+    assert_not Fork::PlaidItemBudget.low?
+
+    fill_ledger(1)
+    assert Fork::PlaidItemBudget.low?
+  end
+
   private
     def with_env(vars)
       old = vars.keys.index_with { |k| ENV[k] }
